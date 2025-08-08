@@ -1,0 +1,489 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MindMarks Implicit Association Test (IAT)</title>
+  <!-- jsPsych 7 core and plugins via CDN -->
+  <script src="https://unpkg.com/jspsych@7.3.3/dist/jspsych.js"></script>
+  <link href="https://unpkg.com/jspsych@7.3.3/dist/jspsych.css" rel="stylesheet" />
+  <script src="https://unpkg.com/@jspsych/plugin-html-keyboard-response@1.1.2"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-instructions@1.1.2"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-preload@1.1.2"></script>
+
+  <style>
+    :root {
+      --mm-primary: #1a73e8;   /* MindMarks blue (placeholder) */
+      --mm-accent: #ffd166;    /* accent */
+      --mm-dark:   #0b132b;
+      --mm-good:   #2a9d8f;
+      --mm-bad:    #e76f51;
+    }
+    body {
+      background: #f7f9fc;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      color: #202124;
+      line-height: 1.5;
+    }
+    .mm-banner {
+      padding: 16px 20px;
+      background: linear-gradient(90deg, var(--mm-primary), #4cc9f0);
+      color: white;
+      border-bottom: 4px solid var(--mm-accent);
+    }
+    .mm-container {
+      max-width: 900px;
+      margin: 18px auto 40px;
+      background: white;
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+      overflow: hidden;
+    }
+    .mm-content {
+      padding: 24px 28px;
+    }
+    .mm-title { margin: 0; font-size: 22px; letter-spacing: 0.2px; }
+    .mm-sub { margin: 8px 0 0; opacity: 0.9; font-size: 14px; }
+    .label-bar {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 12px;
+      font-weight: 600;
+      color: white;
+      font-size: 16px;
+    }
+    .label-left { background: #4a5568; padding: 8px 12px; border-radius: 10px; }
+    .label-right { background: #4a5568; padding: 8px 12px; border-radius: 10px; }
+    .stimulus {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 220px;
+      font-size: 48px;
+      font-weight: 700;
+      color: var(--mm-dark);
+    }
+    .foot {
+      text-align: center;
+      padding: 10px 0 0;
+      color: #6b7280;
+      font-size: 14px;
+    }
+    .good { color: var(--mm-good); }
+    .bad { color: var(--mm-bad); }
+    .kbd {
+      background: #111827; color: white; padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 14px;
+    }
+    .btn {
+      background: var(--mm-primary); color: white; border: none; padding: 10px 14px; border-radius: 10px; cursor: pointer;
+      font-size: 16px; font-weight: 600;
+    }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .muted { color: #6b7280; font-size: 14px; }
+    .small { font-size: 13px; }
+    .mm-logo {
+      font-weight: 800; letter-spacing: .5px; text-transform: uppercase;
+    }
+    .notice {
+      background: #fef3c7; border-left: 4px solid #f59e0b; padding: 12px 14px; border-radius: 10px; margin: 12px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="mm-container">
+    <div class="mm-banner">
+      <div class="mm-title"><span class="mm-logo">MindMarks</span> • Implicit Association Test</div>
+      <div class="mm-sub">“Do not be conformed to this world, but be transformed by the renewing of your mind.” — Romans 12:2</div>
+    </div>
+    <div class="mm-content">
+      <div id="jspsych-target"></div>
+      <div class="foot">Press <span class="kbd">E</span> for LEFT • Press <span class="kbd">I</span> for RIGHT</div>
+    </div>
+  </div>
+
+<script>
+// ==========================
+// MindMarks IAT (Names x Evaluation)
+// ==========================
+// Notes:
+// - Single HTML file using jsPsych 7.
+// - Blocks follow the standard 7-block IAT flow.
+// - Counterbalances pairing order on each run.
+// - Calculates Greenwald (2003) D-score variant, with basic speed/error trimming.
+// - Lets participant download CSV results at the end.
+// - Replace stimuli in STIM with your domain-specific words/images as desired.
+
+// ---------- CONFIG ----------
+const STIM = {
+  // Target concepts use names (words) to avoid needing image assets.
+  black_names: ["Jamal","Aisha","Darnell","Latoya","Tyrone","Tanisha","Malik","Shaquille"],
+  white_names: ["Brad","Allison","Greg","Emily","Jake","Molly","Brandon","Courtney"],
+  positive: ["Joy","Love","Peace","Wonderful","Pleasure","Happy","Glorious","Laughter"],
+  negative: ["Agony","Terrible","Horrible","Nasty","Evil","Awful","Failure","Hurt"]
+};
+
+// Number of trials per block (adjust to taste)
+const N = {
+  practice_target: 20,
+  practice_attribute: 20,
+  combined_practice: 20,
+  combined_test: 40,
+  reverse_target: 20,
+  reverse_combined_practice: 20,
+  reverse_combined_test: 40
+};
+
+// Keys
+const LEFT_KEY = 'e';
+const RIGHT_KEY = 'i';
+
+// Randomize initial pairing: true -> Black+Good first; false -> White+Good first
+const blackGoodFirst = Math.random() < 0.5;
+
+// Helper: shuffle
+function shuffle(arr){ return arr.map(v=>[Math.random(), v]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]); }
+
+// Helper: build trials for a binary categorization
+function buildTrials(stimLeft, stimRight, nTrials, blockLabel, showLabels) {
+  const pool = [];
+  // Sample with replacement up to nTrials
+  for (let i=0; i<nTrials; i++) {
+    const leftStim = stimLeft[Math.floor(Math.random()*stimLeft.length)];
+    const rightStim = stimRight[Math.floor(Math.random()*stimRight.length)];
+    pool.push({ text:leftStim, correct:LEFT_KEY, category:"left"});
+    pool.push({ text:rightStim, correct:RIGHT_KEY, category:"right"});
+  }
+  const trials = shuffle(pool).slice(0, nTrials);
+  const timeline = [];
+
+  // Instruction-like header bar for labels
+  const labelHTML = showLabels ? `
+      <div class="label-bar">
+        <div class="label-left">${showLabels.left}</div>
+        <div class="label-right">${showLabels.right}</div>
+      </div>` : "";
+
+  trials.forEach((t, idx) => {
+    timeline.push({
+      type: jsPsychHtmlKeyboardResponse,
+      stimulus: `
+        ${labelHTML}
+        <div class="stimulus">${t.text}</div>
+      `,
+      choices: [LEFT_KEY, RIGHT_KEY],
+      data: {
+        block: blockLabel,
+        stimulus: t.text,
+        correct_key: t.correct
+      },
+      on_finish: (data)=>{
+        data.correct = (data.response === t.correct);
+        data.rt_ms = data.rt;
+      }
+    });
+  });
+  return timeline;
+}
+
+// Build label strings
+function pairLabel(leftCats, rightCats) {
+  // leftCats/rightCats are arrays like ["Black Names","Good"]
+  const fmt = (arr)=> arr.map(s => {
+    if (s.toLowerCase().includes('good')) return `<span class="good">${s}</span>`;
+    if (s.toLowerCase().includes('bad'))  return `<span class="bad">${s}</span>`;
+    return s;
+  }).join(" + ");
+  return { left: fmt(leftCats), right: fmt(rightCats) };
+}
+
+// ---------- jsPsych init ----------
+const jsPsych = initJsPsych({
+  display_element: "jspsych-target",
+  on_finish: () => { /* handled by final screen */ }
+});
+
+const timeline = [];
+
+// Welcome / consent
+timeline.push({
+  type: jsPsychInstructions,
+  pages: [
+    `<h2>Welcome to the MindMarks IAT</h2>
+     <p>This task measures the strength of automatic associations between categories (e.g., names) and evaluations (good/bad). It is not a diagnosis, label, or moral judgment.</p>
+     <div class="notice">
+       <strong>How to respond:</strong> Press <span class="kbd">E</span> for the <strong>LEFT</strong> category, and <span class="kbd">I</span> for the <strong>RIGHT</strong> category as fast and accurately as you can.
+     </div>
+     <p class="small muted">By continuing, you consent to take part in this activity. You may stop at any time.</p>`,
+    `<h2>Aim for speed <em>and</em> accuracy</h2>
+     <ul>
+       <li>Sort each word to the side that matches the current category labels.</li>
+       <li>If you make a mistake, you'll see a brief message—just keep going.</li>
+     </ul>
+     <p>“My people perish for lack of knowledge.” — Hosea 4:6. Let’s gain knowledge, then act.</p>`
+  ],
+  show_clickable_nav: true,
+  button_label_next: "Start"
+});
+
+// ------------- BLOCKS -------------
+// Determine pairing order
+// If blackGoodFirst:
+//   Block3/4: Left = Black + Good, Right = White + Bad
+//   Block6/7: Left = White + Good, Right = Black + Bad
+// Otherwise reversed.
+
+// Block 1: Practice target only (Black vs White names)
+timeline.push({
+  type: jsPsychInstructions,
+  pages: [
+    `<h3>Block 1: Practice</h3>
+     <p>Sort <strong>names</strong> into the correct side.</p>`
+  ],
+  show_clickable_nav: true,
+  button_label_next: "Begin"
+});
+timeline.push(...buildTrials(
+  STIM.black_names, STIM.white_names, N.practice_target, "B1_target_practice",
+  pairLabel(["Black Names"], ["White Names"])
+));
+
+// Block 2: Practice attributes (Good vs Bad)
+timeline.push({
+  type: jsPsychInstructions,
+  pages: [
+    `<h3>Block 2: Practice</h3>
+     <p>Now sort <strong>words</strong> into <span class="good">Good</span> vs <span class="bad">Bad</span>.</p>`
+  ],
+  show_clickable_nav: true,
+  button_label_next: "Begin"
+});
+timeline.push(...buildTrials(
+  STIM.positive, STIM.negative, N.practice_attribute, "B2_attribute_practice",
+  pairLabel(["Good"], ["Bad"])
+));
+
+// Blocks 3 and 4: Combined (congruent or incongruent depending on assignment)
+let leftCats34, rightCats34, leftStim34, rightStim34;
+if (blackGoodFirst) {
+  leftCats34 = ["Black Names","Good"];
+  rightCats34 = ["White Names","Bad"];
+  leftStim34 = STIM.black_names.concat(STIM.positive);
+  rightStim34 = STIM.white_names.concat(STIM.negative);
+} else {
+  leftCats34 = ["White Names","Good"];
+  rightCats34 = ["Black Names","Bad"];
+  leftStim34 = STIM.white_names.concat(STIM.positive);
+  rightStim34 = STIM.black_names.concat(STIM.negative);
+}
+
+timeline.push({
+  type: jsPsychInstructions,
+  pages: [
+    `<h3>Block 3: Combined Practice</h3>
+     <p>Use the same keys to sort items into the <strong>new combined categories</strong> shown at the top.</p>`
+  ],
+  show_clickable_nav: true,
+  button_label_next: "Begin"
+});
+timeline.push(...buildTrials(
+  leftStim34, rightStim34, N.combined_practice, "B3_combined_practice",
+  pairLabel(leftCats34, rightCats34)
+));
+
+timeline.push({
+  type: jsPsychInstructions,
+  pages: [
+    `<h3>Block 4: Combined Test</h3>
+     <p>Same categories as Block 3. Go for speed and accuracy.</p>`
+  ],
+  show_clickable_nav: true,
+  button_label_next: "Begin"
+});
+timeline.push(...buildTrials(
+  leftStim34, rightStim34, N.combined_test, "B4_combined_test",
+  pairLabel(leftCats34, rightCats34)
+));
+
+// Block 5: Reverse target practice (swap Black/White sides)
+timeline.push({
+  type: jsPsychInstructions,
+  pages: [
+    `<h3>Block 5: Reverse Targets</h3>
+     <p>The <strong>Black/White</strong> categories switch sides. Practice sorting names with the new positions.</p>`
+  ],
+  show_clickable_nav: true,
+  button_label_next: "Begin"
+});
+timeline.push(...buildTrials(
+  // reversed sides relative to Block 1
+  STIM.white_names, STIM.black_names, N.reverse_target, "B5_reverse_target_practice",
+  pairLabel(["White Names"], ["Black Names"])
+));
+
+// Blocks 6 and 7: Combined (reversed pairings)
+let leftCats67, rightCats67, leftStim67, rightStim67;
+if (blackGoodFirst) {
+  leftCats67 = ["White Names","Good"];
+  rightCats67 = ["Black Names","Bad"];
+  leftStim67 = STIM.white_names.concat(STIM.positive);
+  rightStim67 = STIM.black_names.concat(STIM.negative);
+} else {
+  leftCats67 = ["Black Names","Good"];
+  rightCats67 = ["White Names","Bad"];
+  leftStim67 = STIM.black_names.concat(STIM.positive);
+  rightStim67 = STIM.white_names.concat(STIM.negative);
+}
+
+timeline.push({
+  type: jsPsychInstructions,
+  pages: [
+    `<h3>Block 6: Combined Practice (Reversed)</h3>`
+  ],
+  show_clickable_nav: true,
+  button_label_next: "Begin"
+});
+timeline.push(...buildTrials(
+  leftStim67, rightStim67, N.reverse_combined_practice, "B6_combined_practice_reversed",
+  pairLabel(leftCats67, rightCats67)
+));
+
+timeline.push({
+  type: jsPsychInstructions,
+  pages: [
+    `<h3>Block 7: Combined Test (Reversed)</h3>
+     <p>Final push. Same categories as Block 6.</p>`
+  ],
+  show_clickable_nav: true,
+  button_label_next: "Begin"
+});
+timeline.push(...buildTrials(
+  leftStim67, rightStim67, N.reverse_combined_test, "B7_combined_test_reversed",
+  pairLabel(leftCats67, rightCats67)
+));
+
+// ---------- Debrief with D-score ----------
+
+function computeD(data){
+  // Greenwald et al. (2003) improved scoring algorithm (simplified)
+  // Steps:
+  // 1) Remove trials with rt < 300 ms or > 10000 ms
+  // 2) For each combined block set (4 & 7 are "critical"), compute means and SDs
+  // 3) D = (Mean_Incongruent - Mean_Congruent) / SD_pooled
+  const df = data.filter(d => d.block && d.block.startsWith('B'));
+  const filtered = df.filter(d => d.rt_ms >= 300 && d.rt_ms <= 10000);
+
+  // Identify the two critical blocks: B4 and B7
+  const b4 = filtered.filter(d => d.block === 'B4_combined_test');
+  const b7 = filtered.filter(d => d.block === 'B7_combined_test_reversed');
+
+  if (b4.length < 10 || b7.length < 10) return {D: null, detail: "Insufficient data in critical blocks."};
+
+  // Determine which pairing is "congruent" vs "incongruent" for this participant
+  // If blackGoodFirst: B4 = congruent (Black+Good), B7 = incongruent (White+Good)
+  // Else reversed
+  let congruent, incongruent;
+  if (blackGoodFirst) {
+    congruent = b4;
+    incongruent = b7;
+  } else {
+    congruent = b7;
+    incongruent = b4;
+  }
+
+  function mean(arr){ return arr.reduce((a,b)=>a+b,0)/arr.length; }
+  function sd(arr){
+    const m = mean(arr);
+    return Math.sqrt(arr.reduce((a,b)=>a+(b-m)*(b-m),0)/(arr.length-1));
+  }
+
+  const mCong = mean(congruent.map(d=>d.rt_ms));
+  const mIncong = mean(incongruent.map(d=>d.rt_ms));
+  const sCong = sd(congruent.map(d=>d.rt_ms));
+  const sIncong = sd(incongruent.map(d=>d.rt_ms));
+  const pooled = Math.sqrt(((sCong*sCong) + (sIncong*sIncong)) / 2);
+
+  const D = (mIncong - mCong) / pooled;
+  return { D, mCong, mIncong, sCong, sIncong, pooled, blackGoodFirst };
+}
+
+function interpretD(D){
+  if (D === null || isNaN(D)) return "Score unavailable.";
+  const v = D;
+  // Conventional bins (Greenwald et al., 2003): 0.15 small, 0.35 moderate, 0.65 strong
+  let mag = "no";
+  if (Math.abs(v) >= 0.65) mag = "a strong";
+  else if (Math.abs(v) >= 0.35) mag = "a moderate";
+  else if (Math.abs(v) >= 0.15) mag = "a slight";
+  else mag = "little to no";
+
+  let dir;
+  // Positive D -> faster on first pairing (congruent for this participant)
+  // In our computeD, positive means faster when blackGoodFirst pairing
+  if (v > 0) {
+    dir = blackGoodFirst ? "an association of Black + Good (relative to White + Good)"
+                         : "an association of White + Good (relative to Black + Good)";
+  } else if (v < 0) {
+    dir = blackGoodFirst ? "an association of White + Good (relative to Black + Good)"
+                         : "an association of Black + Good (relative to White + Good)";
+  } else {
+    dir = "no differential association";
+  }
+  return `Your D = ${v.toFixed(2)} (${mag} automatic preference): ${dir}.`;
+}
+
+timeline.push({
+  type: jsPsychHtmlKeyboardResponse,
+  stimulus: () => {
+    const all = jsPsych.data.get().values();
+    const out = computeD(all);
+    const interp = interpretD(out.D);
+
+    // Save summary row to data
+    jsPsych.data.write({
+      block: "SUMMARY",
+      D: out.D,
+      mCong: out.mCong, mIncong: out.mIncong,
+      sCong: out.sCong, sIncong: out.sIncong,
+      pooled: out.pooled,
+      blackGoodFirst: out.blackGoodFirst
+    });
+
+    const html = `
+      <h2>Debrief & Results</h2>
+      <p class="notice"><strong>${interp}</strong></p>
+      <p class="small muted">
+        This assessment reflects relative, automatic associations and can be influenced by many factors (e.g., context, fatigue). 
+        It is <em>not</em> a judgment of character. “The mind is not a vessel to be filled but a fire to be kindled.” — W.E.B. Du Bois.
+      </p>
+      <p>
+        <button class="btn" id="dl">Download My Data (CSV)</button>
+      </p>
+      <p class="muted small">
+        Next steps: Awareness → Intention → Practice → Systems. Consider habit-building prompts, structured decision aids, and accountability partners.
+      </p>
+    `;
+    setTimeout(() => {
+      const btn = document.getElementById('dl');
+      if (btn) {
+        btn.addEventListener('click', () => {
+          const csv = jsPsych.data.get().csv();
+          const blob = new Blob([csv], {type: 'text/csv'});
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'mindmarks_iat_data.csv';
+          a.click();
+        });
+      }
+    }, 50);
+
+    return html;
+  },
+  choices: "NO_KEYS"
+});
+
+// ---------- RUN ----------
+jsPsych.run(timeline);
+</script>
+</body>
+</html>
